@@ -59,10 +59,10 @@
   const keuze = (naam, l) => chips(naam, l.map(x => Array.isArray(x) ? x : [x, x]), w => inst[naam] === w);
   function opzet() {
     if (inst.spel === "stad") return `<label class="veld">Gebied</label>${keuze("gebied", GEBIED)}<label class="veld">Aantal steden</label>${keuze("steden", [5, 10, 15, 20])}<label class="veld">Seconden per zoomstap</label>${keuze("stap", [12, 20, 30])}`;
-    return `<label class="veld">Muziek</label><div class="chips lang" id="genres">${D.GENRES.map(([l, q], i) => `<button type="button" class="chip" data-g="${i}" aria-pressed="${!inst.artiest && q === inst.genre}">${esc(l)}</button>`).join("")}</div>
+    return `<label class="schakel"><input type="checkbox" id="hdrank" ${inst.drank ? "checked" : ""}><span>🍺 Drankspel<br><small class="dim">Bij elke 3 fouten moet je drinken</small></span></label>
+      <label class="veld">Muziek</label><div class="chips lang" id="genres">${D.GENRES.map(([l, q], i) => `<button type="button" class="chip" data-g="${i}" aria-pressed="${!inst.artiest && q === inst.genre}">${esc(l)}</button>`).join("")}</div>
       <label class="veld" for="artiest">Of een artiest</label><input type="text" id="artiest" maxlength="60" autocomplete="off" placeholder="bijv. ABBA" value="${esc(inst.artiest)}">
-      <label class="veld">Aantal nummers</label><div class="chips" id="rondes">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="chip" data-r="${n}" aria-pressed="${n === inst.rondes}">${n}</button>`).join("")}</div>
-      <label class="schakel"><input type="checkbox" id="hdrank" ${inst.drank ? "checked" : ""}><span>🍺 Drankspel<br><small class="dim">Bij elke 3 fouten moet je drinken</small></span></label>`;
+      <label class="veld">Aantal nummers</label><div class="chips" id="rondes">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="chip" data-r="${n}" aria-pressed="${n === inst.rondes}">${n}</button>`).join("")}</div>`;
   }
   const samenvatting = () => `<b>${esc(GEBIED.find(g => g[0] === inst.gebied)[1])}</b>, ${inst.steden} steden`;
   function hostInstellen(fout) {
@@ -423,6 +423,19 @@
   addEventListener("beforeunload", e => { if (rol === "host" && H.gezien.size) e.preventDefault(); });
   addEventListener("hashchange", () => { if (!rol) deelnemen(); });
 
+  // Nieuwe versie online? Dan zelf verversen, maar nooit tijdens een spel. Per versie één poging, anders blijft hij bezig.
+  const VERSIE = (document.currentScript.src.match(/\?v=(\w+)/) || [])[1];
+  async function versieCheck() {
+    if (rol || !VERSIE || scherm !== "begin") return;
+    try {
+      const v = ((await (await fetch(location.pathname, { cache: "no-store" })).text()).match(/app\.js\?v=(\w+)/) || [])[1];
+      if (!v || v === VERSIE || rol || scherm !== "begin" || sessionStorage.getItem("fq_versie") === v) return;
+      sessionStorage.setItem("fq_versie", v); location.reload();
+    } catch (e) { /* geen internet: gewoon verder met deze versie */ }
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") versieCheck(); });
+
   requestAnimationFrame(tijdLus);
   if (location.hash.length > 1) deelnemen(); else begin();
+  versieCheck();
 })();
