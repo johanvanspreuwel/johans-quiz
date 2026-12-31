@@ -1,8 +1,8 @@
 /* Johans Quiz zonder server: de host houdt het spel bij, de andere telefoons praten ermee via lijn.js. */
 (function () {
   "use strict";
-  const { Spel } = window.Quiz, D = window.Deezer;
-  const KLAS = { muziek: Spel, stad: window.Stad.StadSpel };
+  const { Spel, PubSpel, kiesVragen, vraagSleutel } = window.Quiz, VRAGEN = window.PUBVRAGEN || {}, D = window.Deezer;
+  const KLAS = { muziek: Spel, pub: PubSpel, stad: window.Stad.StadSpel };
   const $ = id => document.getElementById(id), app = $("app");
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const lees = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -16,7 +16,8 @@
   let lijn = null, kamer = "", wakker = null;
   const naamNu = () => lees("fq_naam") || "";
 
-  const SPELLEN = { muziek: "🎵 MusicQuiz", stad: "🛰️ Raad de Stad" };
+  const MEERKEUZE = s => s === "muziek" || s === "pub";      // zelfde schermen en verloop
+  const SPELLEN = { muziek: "🎵 MusicQuiz", pub: "🍻 Pubquiz", stad: "🛰️ Raad de Stad" };
   const kop = s => { $("titel").textContent = SPELLEN[s] || "🎉 Johans Quiz"; };
   const lijst = k => { try { return JSON.parse(lees(k)) || []; } catch (e) { return []; } };
   const onthoud = (k, x, max) => bewaar(k, JSON.stringify(lijst(k).filter(y => y !== x).concat(x).slice(-max)));
@@ -52,14 +53,16 @@
       <button class="knop">Deelnemen</button></form><button class="knop stil" data-a="terug">Terug</button>`;
     (c ? $("naam") : $("code")).focus();
   }
-  const inst = { genre: "", artiest: "", rondes: 10, drank: false, mee: lees("fq_mee") !== "nee",
+  const inst = { genre: "", artiest: "", rondes: 10, drank: false, onderwerp: "", vragen: 10, mee: lees("fq_mee") !== "nee",
     spel: SPELLEN[lees("fq_spel")] ? lees("fq_spel") : "muziek", gebied: "wereld", steden: 10, stap: 20 };
   const GEBIED = [["wereld", "Hele wereld"], ["europa", "Europa"], ["buren", "Nederland en buren"], ["nederland", "Nederland"]];
   const chips = (naam, l, aan) => `<div class="chips">${l.map(([w, t]) => `<button type="button" class="chip" data-i="${naam}" data-w="${esc(w)}" aria-pressed="${aan(w)}">${esc(t)}</button>`).join("")}</div>`;
   const keuze = (naam, l) => chips(naam, l.map(x => Array.isArray(x) ? x : [x, x]), w => inst[naam] === w);
   function opzet() {
     if (inst.spel === "stad") return `<label class="veld">Gebied</label>${keuze("gebied", GEBIED)}<label class="veld">Aantal steden</label>${keuze("steden", [5, 10, 15, 20])}<label class="veld">Seconden per zoomstap</label>${keuze("stap", [12, 20, 30])}`;
-    return `<label class="schakel"><input type="checkbox" id="hdrank" ${inst.drank ? "checked" : ""}><span>🍺 Drankspel<br><small class="dim">Bij elke 3 fouten moet je drinken</small></span></label>
+    const drank = `<label class="schakel"><input type="checkbox" id="hdrank" ${inst.drank ? "checked" : ""}><span>🍺 Drankspel<br><small class="dim">Bij elke 3 fouten moet je drinken</small></span></label>`;
+    if (inst.spel === "pub") return `${drank}<label class="veld">Onderwerp</label>${keuze("onderwerp", [["", "Van alles wat"], ...Object.keys(VRAGEN)])}<label class="veld">Aantal vragen</label>${keuze("vragen", [5, 10, 15, 20, 30])}`;
+    return `${drank}
       <label class="veld">Muziek</label><div class="chips lang" id="genres">${D.GENRES.map(([l, q], i) => `<button type="button" class="chip" data-g="${i}" aria-pressed="${!inst.artiest && q === inst.genre}">${esc(l)}</button>`).join("")}</div>
       <label class="veld" for="artiest">Of een artiest</label><input type="text" id="artiest" maxlength="60" autocomplete="off" placeholder="bijv. ABBA" value="${esc(inst.artiest)}">
       <label class="veld">Aantal nummers</label><div class="chips" id="rondes">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="chip" data-r="${n}" aria-pressed="${n === inst.rondes}">${n}</button>`).join("")}</div>`;
@@ -85,7 +88,7 @@
   function toon(v) {
     S = v; scherm = "spel"; kop(v.soort);
     document.documentElement.classList.toggle("scherm", rol === "host" && !inst.mee);
-    if (v.soort !== "muziek") {
+    if (!MEERKEUZE(v.soort)) {
       const nr = (v.ik && v.ik.nr) || 0, nu = performance.now();
       if (P && (nr >= P.nr || (P.k && P.fase !== v.fase))) P = null;
       else if (P && rol === "gast" && nu - P.t > 1500) { P.t = nu; meld(P.m); }     // antwoord nog niet aangekomen
@@ -109,29 +112,29 @@
     }
   }
   function teken() {
-    const v = S, f = v.fase;
+    const v = S, f = v.fase, pub = v.soort === "pub";
     let h = v.melding ? `<div class="melding">${esc(v.melding)}</div>` : "";
     if (f === "lobby") {
       const namen = `<div class="namen">${v.stand.map(p => `<span>${esc(p.n)}</span>`).join("") || '<span style="background:none;border:0;padding:0" class="dim">Nog niemand</span>'}</div>`;
       if (rol === "host") h += `<div class="lobby"><div class="kaart midden"><p class="dim">Scan om mee te doen, of vul de code in</p>${qr()}<div class="kode">${kamer}</div><button class="knop stil" data-a="deel">Deel de link</button></div>
         <div><div class="kaart"><h2>Spelers (${v.aantal})</h2>${namen}<button class="knop" data-a="start" ${v.aantal ? "" : "disabled"}>Start de quiz</button></div>
-        <div class="kaart"><b>${esc(inst.artiest || (D.GENRES.find(g => g[1] === inst.genre) || [""])[0])}</b>, ${inst.rondes} nummers${inst.drank ? ", 🍺 drankspel" : ""}<button class="knop stil" data-a="wijzig">Wijzigen</button></div></div></div>`;
+        <div class="kaart"><b>${esc(pub ? inst.onderwerp || "Van alles wat" : inst.artiest || (D.GENRES.find(g => g[1] === inst.genre) || [""])[0])}</b>, ${pub ? inst.vragen + " vragen" : inst.rondes + " nummers"}${inst.drank ? ", 🍺 drankspel" : ""}<button class="knop stil" data-a="wijzig">Wijzigen</button></div></div></div>`;
       else h += `<div class="kaart midden"><span class="emoji">🎉</span><p class="groot">Je doet mee!</p><p class="dim">De host start de quiz zo.</p></div><div class="kaart"><h2>Spelers (${v.aantal})</h2>${namen}</div>`;
     } else if (f === "laden" || f === "klaar") {
-      h += `<div class="kaart midden"><span class="emoji">🎧</span><p class="groot">${f === "laden" ? "Nummers zoeken…" : "Daar gaan we!"}</p>${v.titel ? `<p class="dim">${esc(v.titel)}, ${v.rondes} nummers</p>` : ""}</div>` + hostKnoppen('<button class="knop stil" data-a="stop">Stoppen</button>');
+      h += `<div class="kaart midden"><span class="emoji">${pub ? "🍻" : "🎧"}</span><p class="groot">${f === "laden" ? "Nummers zoeken…" : "Daar gaan we!"}</p>${v.titel ? `<p class="dim">${esc(v.titel)}, ${v.rondes} ${pub ? "vragen" : "nummers"}</p>` : ""}</div>` + hostKnoppen('<button class="knop stil" data-a="stop">Stoppen</button>');
     } else if (f === "vraag") {
       const k = rondeStart.keuze, kan = v.ik && k === null;
-      h += `<div class="kaart"><h2>Nummer ${v.ronde} van ${v.rondes}</h2><p class="groot">Welk nummer is dit?</p><div class="tijd"><div class="balk"><div id="tijd"></div></div><div id="sec"></div></div><p class="dim" id="teller"></p></div>
+      h += `<div class="kaart"><h2>${pub ? "Vraag" : "Nummer"} ${v.ronde} van ${v.rondes}${pub ? " · " + esc(v.onderwerp) : ""}</h2><p class="groot">${pub ? esc(v.vraag) : "Welk nummer is dit?"}</p><div class="tijd"><div class="balk"><div id="tijd"></div></div><div id="sec"></div></div><p class="dim" id="teller"></p></div>
         <div id="opties">${v.opties.map((o, i) => `<button class="optie o${i}${k === i ? " mijn" : k !== null ? " uit" : ""}" data-k="${i}" ${kan ? "" : "disabled"}><b>${"ABCD"[i]}</b><span>${esc(o.t)}${o.a ? `<small>${esc(o.a)}</small>` : ""}</span></button>`).join("")}</div>`
         + hoekqr() + hostKnoppen('<button class="knop stil" data-a="stop">Stoppen</button>');
     } else if (f === "uitslag") {
-      const l = v.lied, extra = [l.album, l.jaar].filter(Boolean).map(esc).join(" · ");
+      const l = v.lied || {}, extra = [l.album, l.jaar].filter(Boolean).map(esc).join(" · ");
       const ik = v.ik ? `<p class="punten">${v.ik.punten ? `Goed! +${v.ik.punten}` : v.ik.keuze === null ? "Geen antwoord" : "Helaas, fout"}${v.ik.reeks >= 3 ? ` 🔥 ${v.ik.reeks} op rij` : ""}</p>` : "";
       const fout = v.ik && v.ik.keuze !== null && v.ik.keuze !== v.goed ? `<p class="dim">Jij koos: ${esc(v.opties[v.ik.keuze].t)}</p>` : "";
       const drinkt = v.drinkt || [], anderen = drinkt.filter(n => !(v.ik && v.ik.drink && n === v.ik.naam)), en = l => l.length > 1 ? l.slice(0, -1).join(", ") + " en " + l[l.length - 1] : l[0];
       if (drinkt.length) h += `<div class="drink">🍺 ${v.ik && v.ik.drink ? "Drinken!" : esc(en(anderen)) + (anderen.length > 1 ? " moeten" : " moet") + " drinken!"}${v.ik && v.ik.drink ? `<small>Je hebt 3 fouten${anderen.length ? `. Proost met ${esc(en(anderen))}!` : ""}</small>` : ""}</div>`;
       const teller = v.drank && v.ik && !v.ik.drink && v.ik.fouten ? `<p class="dim">🍺 ${v.ik.fouten} van 3 fouten</p>` : "";
-      h += `<div class="twee"><div><div class="kaart"><div class="lied"><div class="hoes" ${/^https:\/\/[\w./-]+$/.test(l.hoes) ? `style="background-image:url('${l.hoes}')"` : ""}></div><div><div class="t">${esc(l.t)}</div><div class="a">${esc(l.a)}</div>${extra ? `<div class="dim" style="font-size:.9rem">${extra}</div>` : ""}</div></div>
+      h += `<div class="twee"><div><div class="kaart">${pub ? `<p class="dim">${esc(v.vraag)}</p><p class="groot">✅ ${esc(v.opties[v.goed].t)}</p>${v.feit ? `<p>${esc(v.feit)}</p>` : ""}` : `<div class="lied"><div class="hoes" ${/^https:\/\/[\w./-]+$/.test(l.hoes) ? `style="background-image:url('${l.hoes}')"` : ""}></div><div><div class="t">${esc(l.t)}</div><div class="a">${esc(l.a)}</div>${extra ? `<div class="dim" style="font-size:.9rem">${extra}</div>` : ""}</div></div>`}
         ${ik}${fout}${teller}<div class="wie">${v.wie.map(w => `<span class="${w.snel ? "snel" : w.ok ? "ok" : ""}">${w.snel ? "⚡" : w.ok ? "✓" : "✗"} ${esc(w.n)}${w.ok ? " " + komma(w.t) + " s" : ""}</span>`).join("")}</div></div>
         ${hostKnoppen(`<div class="rijtje"><button class="knop" data-a="door">${v.laatste ? "Naar de eindstand" : "Volgende"}</button><button class="knop stil" style="width:auto" data-a="stop">Stoppen</button></div><br>`)}${rol === "gast" ? '<p class="midden" style="color:#fff;font-weight:700">Wachten op de host…</p>' : ""}</div>
         <div>${stand(20, `Stand na ${v.ronde} van ${v.rondes}`)}</div></div>`;
@@ -142,7 +145,7 @@
     app.innerHTML = h;
   }
   function tijdLus() {
-    if (S && S.soort !== "muziek") { A.tijd(); return requestAnimationFrame(tijdLus); }
+    if (S && !MEERKEUZE(S.soort)) { A.tijd(); return requestAnimationFrame(tijdLus); }
     const b = $("tijd");
     if (b && S && S.fase === "vraag") {
       const r = Math.max(0, S.tot - klok() / 1000);
@@ -220,6 +223,19 @@
   async function dempen() { const a = H.geluid; for (let i = 9; i >= 0; i--) { a.volume = i / 10; await wacht(40); } a.pause(); }
 
   // ---- verloop ----
+  /** Tot iedereen geantwoord heeft of de tijd om is. */
+  async function wachtOpAntwoorden(spel, geldig) {
+    let vorig = performance.now();
+    while (geldig() && !spel.moetDicht()) {
+      await wacht(150);
+      const nu = performance.now();
+      if (nu - vorig > 4000) {                       // host-telefoon was even weg: die tijd telt niet
+        spel.begin += (nu - vorig) / 1000; rondeStart.t += nu - vorig;
+        if (spel.soort === "muziek" && H.geluid.paused) H.geluid.play().catch(() => {});
+      }
+      vorig = nu;
+    }
+  }
   async function start() {
     const beurt = ++H.beurt, spel = H.spel, geldig = () => beurt === H.beurt;
     ontgrendel(); blijfWakker();
@@ -244,16 +260,7 @@
         if (!geldig()) return;
         mis = 0; spel.vraag(); zend(); D.onthoud(t.id);
         if (!spel.laatste()) D.haal(spel.volgende()).catch(() => {});
-        let vorig = performance.now();
-        while (geldig() && !spel.moetDicht()) {
-          await wacht(150);
-          const nu = performance.now();
-          if (nu - vorig > 4000) {                       // host-telefoon was even weg: die tijd telt niet
-            spel.begin += (nu - vorig) / 1000; rondeStart.t += nu - vorig;
-            if (H.geluid.paused) H.geluid.play().catch(() => {});
-          }
-          vorig = nu;
-        }
+        await wachtOpAntwoorden(spel, geldig);
         if (!geldig()) return;
         spel.sluit(); zend();
         const door = new Promise(r => { H.door = r; });
@@ -269,6 +276,25 @@
     } catch (e) {
       if (!geldig()) return;
       spel.lobby(e.message); zend();
+    }
+  }
+  async function startPub() {
+    const beurt = ++H.beurt, spel = H.spel, geldig = () => beurt === H.beurt;
+    blijfWakker();
+    const vragen = kiesVragen(VRAGEN, inst.onderwerp, inst.vragen, lijst("fq_pub"), Math.random);
+    if (!vragen.length) { spel.lobby("De vragen zijn niet geladen. Ververs de pagina."); return zend(); }
+    spel.start(vragen, inst.vragen, inst.onderwerp || "Van alles wat", false, inst.drank); zend();
+    await wacht(2500);                                   // even "Daar gaan we!" in beeld
+    while (geldig()) {
+      onthoud("fq_pub", vraagSleutel(spel.volgende().q), 3000);
+      spel.vraag(); zend();
+      await wachtOpAntwoorden(spel, geldig);
+      if (!geldig()) return;
+      const door = new Promise(r => { H.door = r; });
+      spel.sluit(); zend();
+      await door;                                        // pas verder als de host op Volgende drukt
+      if (!geldig()) return;
+      if (spel.laatste()) return eind();
     }
   }
   // ---- Raad de Stad: het spel loopt op zijn eigen klok ----
@@ -297,12 +323,12 @@
     spel.verder(); gewijzigd();
   }
   function eind() {
-    if (H.spel.soort !== "muziek") {
+    if (!MEERKEUZE(H.spel.soort)) {
       H.beurt++; H.spel.einde();
       return zend();
     }
     H.beurt++; if (H.geluid) H.geluid.pause(); $("tik").hidden = true;
-    for (const t of H.spel.pool) D.weg(t);
+    if (H.spel.soort === "muziek") for (const t of H.spel.pool) D.weg(t);
     if (!H.spel.ronde) { H.spel.lobby(); zend(); return; }
     H.spel.einde(); zend();
   }
@@ -366,9 +392,9 @@
   // ================================================================ bediening
   const acties = {
     host: () => hostInstellen(), deelnemen: () => deelnemen(), terug: () => { history.replaceState(null, "", location.pathname); begin(); },
-    start: () => { if (["lobby", "einde"].includes(H.spel.fase)) H.spel.soort === "muziek" ? start() : startStad(); },
+    start: () => { if (["lobby", "einde"].includes(H.spel.fase)) ({ muziek: start, pub: startPub, stad: startStad })[H.spel.soort](); },
     wijzig: () => hostInstellen(), opnieuw: () => { H.spel.lobby(); zend(); hostInstellen(); },
-    door: b => { if (H.spel.soort !== "muziek") return verder(); b.disabled = true; if (H.door) H.door(); },
+    door: b => { if (!MEERKEUZE(H.spel.soort)) return verder(); b.disabled = true; if (H.door) H.door(); },
     stop: () => { if (confirm("Spel stoppen voor iedereen?")) { if (H.door) H.door(); eind(); } },
     deel: async b => {
       try { if (navigator.share) await navigator.share({ title: "Johans Quiz", text: "Doe mee met Johans Quiz!", url: link() }); else { await navigator.clipboard.writeText(link()); b.textContent = "Link gekopieerd"; } } catch (e) { /* geannuleerd */ }

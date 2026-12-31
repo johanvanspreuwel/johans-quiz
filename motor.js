@@ -162,6 +162,29 @@
       return v;
     }
   }
-  root.Quiz = { Basis, Spel, norm, schud, ANTWOORD_S };
+
+  /** Pubquiz: zelfde verloop en punten als de MusicQuiz, maar dan met vragen: { q, goed, nep: [3], feit, o: onderwerp }. */
+  class PubSpel extends Spel {
+    get soort() { return "pub"; }
+    opties(t) {
+      const door = schud([t.goed, ...t.nep], this.rnd);
+      return { opties: door.map(x => ({ t: x, a: "" })), goed: door.indexOf(t.goed) };
+    }
+    beeld(id) {
+      const v = super.beeld(id);
+      if (v.fase === "vraag" || v.fase === "uitslag") { v.vraag = this.cur.track.q; v.onderwerp = this.cur.track.o; }
+      if (v.fase === "uitslag") { delete v.lied; v.feit = this.cur.track.feit; }
+      return v;
+    }
+  }
+  const vraagSleutel = q => norm(q).slice(0, 48);
+  /** Vragen voor een potje: eerst wat nog niet geweest is, daarna wat het langst geleden is. `geweest` = sleutels, oudste eerst. */
+  function kiesVragen(bron, onderwerp, aantal, geweest, rnd) {
+    const alle = [];
+    for (const o in bron) if (onderwerp ? o === onderwerp : o !== "Voor kinderen") for (const r of bron[o]) alle.push({ q: r[0], goed: r[1], nep: r.slice(2, 5), feit: r[5] || "", o });
+    const pos = new Map(geweest.map((k, i) => [k, i])), plek = t => pos.has(vraagSleutel(t.q)) ? pos.get(vraagSleutel(t.q)) : -1;
+    return schud(schud(alle, rnd).sort((a, b) => plek(a) - plek(b)).slice(0, aantal), rnd);
+  }
+  root.Quiz = { Basis, Spel, PubSpel, kiesVragen, vraagSleutel, norm, schud, ANTWOORD_S };
   if (typeof module !== "undefined") module.exports = root.Quiz;
 })(typeof window !== "undefined" ? window : globalThis);
