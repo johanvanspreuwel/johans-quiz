@@ -59,6 +59,8 @@ button { font:inherit; color:inherit; cursor:pointer; border:0; background:none;
 .lied { display:flex; gap:.9rem; align-items:center; }
 .hoes { flex:none; width:7rem; height:7rem; border-radius:1rem; border:.25rem solid var(--inkt); background:var(--paars) center/cover; }
 .lied .t { font-size:1.4rem; font-weight:900; line-height:1.15; overflow-wrap:anywhere; } .lied .a { font-weight:800; color:#6425d0; }
+.drink { padding:1rem; border-radius:1.4rem; background:#ffd93d; color:var(--inkt); border:.25rem solid var(--inkt); box-shadow:0 .44rem 0 var(--inkt); font-size:1.8rem; font-weight:900; text-align:center; margin:.4rem 0 1.1rem; overflow-wrap:anywhere; }
+.drink small { display:block; font-size:1rem; }
 .punten { font-size:1.7rem; font-weight:900; margin:.2rem 0 0; }
 .wie { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.9rem; }
 .wie span { font-size:.85rem; font-weight:800; padding:.15rem .6rem; border-radius:99px; background:#e9e2fb; border:.13rem solid var(--inkt); }

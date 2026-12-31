@@ -1,7 +1,7 @@
 /* Spelregels van de quiz, zonder scherm of netwerk (draait op het host-apparaat; te testen met node). */
 (function (root) {
   "use strict";
-  const ANTWOORD_S = 30, MAX_SPELERS = 40;
+  const ANTWOORD_S = 30, DRINK_BIJ = 3, MAX_SPELERS = 40;
   const norm = s => String(s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   function schud(a, rnd) {
     a = a.slice();
@@ -60,16 +60,16 @@
   class Spel extends Basis {
     get soort() { return "muziek"; }
     bericht(id, m) { return m.t === "antwoord" && this.antwoord(id, m.potje, m.ronde, m.keuze, m.ms); }
-    leeg() { this.ronde = 0; this.rondes = 10; this.pool = []; this.idx = 0; this.cur = null; this.begin = 0; this.titel = ""; this.artiestModus = false; this.melding = ""; }
+    leeg() { this.ronde = 0; this.rondes = 10; this.pool = []; this.idx = 0; this.cur = null; this.begin = 0; this.titel = ""; this.artiestModus = false; this.drank = false; this.melding = ""; }
 
     // ---- verloop ----
-    start(pool, rondes, titel, artiestModus) {
+    start(pool, rondes, titel, artiestModus, drank) {
       for (const p of [...this.spelers.values()]) if (!p.online) this.spelers.delete(p.id);
       this.leeg();
       this.potje++;
-      this.pool = pool; this.titel = titel; this.artiestModus = !!artiestModus;
+      this.pool = pool; this.titel = titel; this.artiestModus = !!artiestModus; this.drank = !!drank;
       this.rondes = Math.min(rondes, pool.length);
-      for (const p of this.spelers.values()) Object.assign(p, { score: 0, punten: 0, keuze: null, tijd: null, reeks: 0, plek: 0, versch: 0 });
+      for (const p of this.spelers.values()) Object.assign(p, { score: 0, punten: 0, keuze: null, tijd: null, reeks: 0, plek: 0, versch: 0, fouten: 0, drink: false });
       this.fase = "klaar";
     }
     volgende() { return this.idx < this.pool.length ? this.pool[this.idx] : null; }
@@ -90,7 +90,7 @@
       const t = this.volgende();
       this.idx++; this.ronde++;
       this.cur = Object.assign({ track: t }, this.opties(t));
-      for (const p of this.spelers.values()) { p.keuze = p.tijd = null; p.punten = 0; }
+      for (const p of this.spelers.values()) { p.keuze = p.tijd = null; p.punten = 0; p.drink = false; }
       this.begin = this.nu();
       this.fase = "vraag";
     }
@@ -117,7 +117,13 @@
         if (p.keuze === this.cur.goed) {
           p.punten = Math.round((1000 - 500 * Math.min(p.tijd, ANTWOORD_S) / ANTWOORD_S) / 10) * 10;
           p.score += p.punten; p.reeks++;
-        } else p.reeks = 0;
+        } else {
+          p.reeks = 0;
+          if (this.drank && p.online) {                    // drankspel: elke derde fout (of geen antwoord) is drinken
+            p.fouten = (p.fouten || 0) + 1;
+            if (p.fouten >= DRINK_BIJ) { p.fouten = 0; p.drink = true; }
+          }
+        }
       }
       this.stand().forEach((p, i) => { p.versch = this.ronde > 1 ? voor.get(p.id) - i : 0; p.plek = i; });
       this.fase = "uitslag";
@@ -129,7 +135,7 @@
     laatste() { return this.ronde >= this.rondes || !this.volgende(); }
     einde() { this.fase = "einde"; }
 
-    beeldIk(id) { const p = this.spelers.get(id); return { naam: p.naam, score: p.score, keuze: p.keuze, punten: p.punten, reeks: p.reeks, plek: this.stand().indexOf(p) + 1 }; }
+    beeldIk(id) { const p = this.spelers.get(id); return { naam: p.naam, score: p.score, keuze: p.keuze, punten: p.punten, reeks: p.reeks, fouten: p.fouten || 0, drink: !!p.drink, plek: this.stand().indexOf(p) + 1 }; }
     /** Wat een scherm mag weten. Het goede antwoord gaat pas mee bij de uitslag. */
     beeld(id) {
       const ik = this.spelers.get(id), f = this.fase, snel = f === "uitslag" ? this.snelste() : null;
@@ -142,7 +148,7 @@
       if (f === "uitslag") {
         const t = this.cur.track;
         Object.assign(v, { goed: this.cur.goed, lied: { t: t.titel, a: t.artiest, album: t.album || "", jaar: t.jaar || "", hoes: t.hoes || "" },
-          laatste: this.laatste(),
+          laatste: this.laatste(), drank: this.drank, drinkt: [...this.spelers.values()].filter(p => p.drink).map(p => p.naam),
           wie: [...this.spelers.values()].filter(p => p.online || p.keuze !== null)
             .sort((a, b) => (b.punten > 0) - (a.punten > 0) || (a.tijd ?? 99) - (b.tijd ?? 99))
             .map(p => ({ n: p.naam, ok: p.punten > 0, t: p.tijd, snel: p === snel })) });

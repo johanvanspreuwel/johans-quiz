@@ -52,7 +52,7 @@
       <button class="knop">Deelnemen</button></form><button class="knop stil" data-a="terug">Terug</button>`;
     (c ? $("naam") : $("code")).focus();
   }
-  const inst = { genre: "", artiest: "", rondes: 10, mee: lees("fq_mee") !== "nee",
+  const inst = { genre: "", artiest: "", rondes: 10, drank: false, mee: lees("fq_mee") !== "nee",
     spel: SPELLEN[lees("fq_spel")] ? lees("fq_spel") : "muziek", gebied: "wereld", steden: 10, stap: 20 };
   const GEBIED = [["wereld", "Hele wereld"], ["europa", "Europa"], ["buren", "Nederland en buren"], ["nederland", "Nederland"]];
   const chips = (naam, l, aan) => `<div class="chips">${l.map(([w, t]) => `<button type="button" class="chip" data-i="${naam}" data-w="${esc(w)}" aria-pressed="${aan(w)}">${esc(t)}</button>`).join("")}</div>`;
@@ -61,7 +61,8 @@
     if (inst.spel === "stad") return `<label class="veld">Gebied</label>${keuze("gebied", GEBIED)}<label class="veld">Aantal steden</label>${keuze("steden", [5, 10, 15, 20])}<label class="veld">Seconden per zoomstap</label>${keuze("stap", [12, 20, 30])}`;
     return `<label class="veld">Muziek</label><div class="chips lang" id="genres">${D.GENRES.map(([l, q], i) => `<button type="button" class="chip" data-g="${i}" aria-pressed="${!inst.artiest && q === inst.genre}">${esc(l)}</button>`).join("")}</div>
       <label class="veld" for="artiest">Of een artiest</label><input type="text" id="artiest" maxlength="60" autocomplete="off" placeholder="bijv. ABBA" value="${esc(inst.artiest)}">
-      <label class="veld">Aantal nummers</label><div class="chips" id="rondes">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="chip" data-r="${n}" aria-pressed="${n === inst.rondes}">${n}</button>`).join("")}</div>`;
+      <label class="veld">Aantal nummers</label><div class="chips" id="rondes">${[5, 10, 15, 20, 30].map(n => `<button type="button" class="chip" data-r="${n}" aria-pressed="${n === inst.rondes}">${n}</button>`).join("")}</div>
+      <label class="schakel"><input type="checkbox" id="hdrank" ${inst.drank ? "checked" : ""}><span>🍺 Drankspel<br><small class="dim">Bij elke 3 fouten moet je drinken</small></span></label>`;
   }
   const samenvatting = () => `<b>${esc(GEBIED.find(g => g[0] === inst.gebied)[1])}</b>, ${inst.steden} steden`;
   function hostInstellen(fout) {
@@ -114,7 +115,7 @@
       const namen = `<div class="namen">${v.stand.map(p => `<span>${esc(p.n)}</span>`).join("") || '<span style="background:none;border:0;padding:0" class="dim">Nog niemand</span>'}</div>`;
       if (rol === "host") h += `<div class="lobby"><div class="kaart midden"><p class="dim">Scan om mee te doen, of vul de code in</p>${qr()}<div class="kode">${kamer}</div><button class="knop stil" data-a="deel">Deel de link</button></div>
         <div><div class="kaart"><h2>Spelers (${v.aantal})</h2>${namen}<button class="knop" data-a="start" ${v.aantal ? "" : "disabled"}>Start de quiz</button></div>
-        <div class="kaart"><b>${esc(inst.artiest || (D.GENRES.find(g => g[1] === inst.genre) || [""])[0])}</b>, ${inst.rondes} nummers<button class="knop stil" data-a="wijzig">Wijzigen</button></div></div></div>`;
+        <div class="kaart"><b>${esc(inst.artiest || (D.GENRES.find(g => g[1] === inst.genre) || [""])[0])}</b>, ${inst.rondes} nummers${inst.drank ? ", 🍺 drankspel" : ""}<button class="knop stil" data-a="wijzig">Wijzigen</button></div></div></div>`;
       else h += `<div class="kaart midden"><span class="emoji">🎉</span><p class="groot">Je doet mee!</p><p class="dim">De host start de quiz zo.</p></div><div class="kaart"><h2>Spelers (${v.aantal})</h2>${namen}</div>`;
     } else if (f === "laden" || f === "klaar") {
       h += `<div class="kaart midden"><span class="emoji">🎧</span><p class="groot">${f === "laden" ? "Nummers zoeken…" : "Daar gaan we!"}</p>${v.titel ? `<p class="dim">${esc(v.titel)}, ${v.rondes} nummers</p>` : ""}</div>` + hostKnoppen('<button class="knop stil" data-a="stop">Stoppen</button>');
@@ -127,8 +128,11 @@
       const l = v.lied, extra = [l.album, l.jaar].filter(Boolean).map(esc).join(" · ");
       const ik = v.ik ? `<p class="punten">${v.ik.punten ? `Goed! +${v.ik.punten}` : v.ik.keuze === null ? "Geen antwoord" : "Helaas, fout"}${v.ik.reeks >= 3 ? ` 🔥 ${v.ik.reeks} op rij` : ""}</p>` : "";
       const fout = v.ik && v.ik.keuze !== null && v.ik.keuze !== v.goed ? `<p class="dim">Jij koos: ${esc(v.opties[v.ik.keuze].t)}</p>` : "";
+      const drinkt = v.drinkt || [], anderen = drinkt.filter(n => !(v.ik && v.ik.drink && n === v.ik.naam)), en = l => l.length > 1 ? l.slice(0, -1).join(", ") + " en " + l[l.length - 1] : l[0];
+      if (drinkt.length) h += `<div class="drink">🍺 ${v.ik && v.ik.drink ? "Drinken!" : esc(en(anderen)) + (anderen.length > 1 ? " moeten" : " moet") + " drinken!"}${v.ik && v.ik.drink ? `<small>Je hebt 3 fouten${anderen.length ? `. Proost met ${esc(en(anderen))}!` : ""}</small>` : ""}</div>`;
+      const teller = v.drank && v.ik && !v.ik.drink && v.ik.fouten ? `<p class="dim">🍺 ${v.ik.fouten} van 3 fouten</p>` : "";
       h += `<div class="twee"><div><div class="kaart"><div class="lied"><div class="hoes" ${/^https:\/\/[\w./-]+$/.test(l.hoes) ? `style="background-image:url('${l.hoes}')"` : ""}></div><div><div class="t">${esc(l.t)}</div><div class="a">${esc(l.a)}</div>${extra ? `<div class="dim" style="font-size:.9rem">${extra}</div>` : ""}</div></div>
-        ${ik}${fout}<div class="wie">${v.wie.map(w => `<span class="${w.snel ? "snel" : w.ok ? "ok" : ""}">${w.snel ? "⚡" : w.ok ? "✓" : "✗"} ${esc(w.n)}${w.ok ? " " + komma(w.t) + " s" : ""}</span>`).join("")}</div></div>
+        ${ik}${fout}${teller}<div class="wie">${v.wie.map(w => `<span class="${w.snel ? "snel" : w.ok ? "ok" : ""}">${w.snel ? "⚡" : w.ok ? "✓" : "✗"} ${esc(w.n)}${w.ok ? " " + komma(w.t) + " s" : ""}</span>`).join("")}</div></div>
         ${hostKnoppen(`<div class="rijtje"><button class="knop" data-a="door">${v.laatste ? "Naar de eindstand" : "Volgende"}</button><button class="knop stil" style="width:auto" data-a="stop">Stoppen</button></div><br>`)}${rol === "gast" ? '<p class="midden" style="color:#fff;font-weight:700">Wachten op de host…</p>' : ""}</div>
         <div>${stand(20, `Stand na ${v.ronde} van ${v.rondes}`)}</div></div>`;
     } else if (f === "einde") {
@@ -224,7 +228,7 @@
       const z = await D.zoek(inst.artiest || inst.genre, !inst.artiest && !!inst.genre);
       if (!geldig()) return;
       if (z.t.length < 4) throw new Error("Te weinig nummers gevonden. Kies iets anders.");
-      spel.start(D.volgorde(z.t), inst.rondes, z.naam, z.artiest); zend();
+      spel.start(D.volgorde(z.t), inst.rondes, z.naam, z.artiest, inst.drank); zend();
       const eerste = D.haal(spel.volgende()).catch(() => {});
       await wacht(2500);                                 // even "Daar gaan we!" in beeld
       await eerste;
@@ -386,7 +390,7 @@
       if (b.dataset.g) { inst.genre = D.GENRES[+b.dataset.g][1]; inst.artiest = ""; $("artiest").value = ""; } else inst.rondes = +b.dataset.r;
     }
   });
-  app.addEventListener("change", e => { if (e.target.id === "hmee") $("hnaam").hidden = !e.target.checked; });
+  app.addEventListener("change", e => { if (e.target.id === "hmee") $("hnaam").hidden = !e.target.checked; if (e.target.id === "hdrank") inst.drank = e.target.checked; });
   app.addEventListener("input", e => { if (e.target.id === "gok") A.typ(); if (e.target.id === "artiest") for (const x of $("genres").children) x.setAttribute("aria-pressed", !e.target.value.trim() && D.GENRES[+x.dataset.g][1] === inst.genre); });
   app.addEventListener("submit", async e => {
     e.preventDefault();
