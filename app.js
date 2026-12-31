@@ -129,7 +129,7 @@
       const fout = v.ik && v.ik.keuze !== null && v.ik.keuze !== v.goed ? `<p class="dim">Jij koos: ${esc(v.opties[v.ik.keuze].t)}</p>` : "";
       h += `<div class="twee"><div><div class="kaart"><div class="lied"><div class="hoes" ${/^https:\/\/[\w./-]+$/.test(l.hoes) ? `style="background-image:url('${l.hoes}')"` : ""}></div><div><div class="t">${esc(l.t)}</div><div class="a">${esc(l.a)}</div>${extra ? `<div class="dim" style="font-size:.9rem">${extra}</div>` : ""}</div></div>
         ${ik}${fout}<div class="wie">${v.wie.map(w => `<span class="${w.snel ? "snel" : w.ok ? "ok" : ""}">${w.snel ? "⚡" : w.ok ? "✓" : "✗"} ${esc(w.n)}${w.ok ? " " + komma(w.t) + " s" : ""}</span>`).join("")}</div></div>
-        ${hostKnoppen(`<div class="rijtje"><button class="knop" data-a="door">${v.laatste ? "Naar de eindstand" : "Volgende"}</button><button class="knop stil" style="width:auto" data-a="stop">Stoppen</button></div><br>`)}</div>
+        ${hostKnoppen(`<div class="rijtje"><button class="knop" data-a="door">${v.laatste ? "Naar de eindstand" : "Volgende"}</button><button class="knop stil" style="width:auto" data-a="stop">Stoppen</button></div><br>`)}${rol === "gast" ? '<p class="dim midden">Wachten op de host…</p>' : ""}</div>
         <div>${stand(20, `Stand na ${v.ronde} van ${v.rondes}`)}</div></div>`;
     } else if (f === "einde") {
       const w = v.stand[0];
@@ -252,14 +252,11 @@
         }
         if (!geldig()) return;
         spel.sluit(); zend();
-        const door = new Promise(r => { H.door = r; }), a = H.geluid;
-        if (spel.actief().length > 1 && !a.paused && !a.ended) {      // samen spelen: het nummer speelt helemaal uit
-          const uit = new Promise(r => { a.onended = a.onerror = r; }), over = Number.isFinite(a.duration) ? a.duration - a.currentTime : 30;
-          await Promise.race([door, Promise.all([wacht(7000), Promise.race([uit, wacht((over + 2) * 1000)])])]);
-          a.onended = a.onerror = null;
-          if (!geldig()) return;
-          await dempen();
-        } else { await dempen(); await Promise.race([door, wacht(7000)]); }
+        const door = new Promise(r => { H.door = r; });
+        if (spel.actief().length < 2) await dempen();    // samen spelen: het nummer speelt door tijdens de uitslag
+        await door;                                      // pas verder als de host op Volgende drukt
+        if (!geldig()) return;
+        await dempen();
         D.weg(t);
         if (!geldig()) return;
         if (spel.laatste()) break;
@@ -367,7 +364,7 @@
     host: () => hostInstellen(), deelnemen: () => deelnemen(), terug: () => { history.replaceState(null, "", location.pathname); begin(); },
     start: () => { if (["lobby", "einde"].includes(H.spel.fase)) H.spel.soort === "muziek" ? start() : startStad(); },
     wijzig: () => hostInstellen(), opnieuw: () => { H.spel.lobby(); zend(); hostInstellen(); },
-    door: () => H.spel.soort === "muziek" ? H.door && H.door() : verder(),
+    door: b => { if (H.spel.soort !== "muziek") return verder(); b.disabled = true; if (H.door) H.door(); },
     stop: () => { if (confirm("Spel stoppen voor iedereen?")) { if (H.door) H.door(); eind(); } },
     deel: async b => {
       try { if (navigator.share) await navigator.share({ title: "Johans Quiz", text: "Doe mee met Johans Quiz!", url: link() }); else { await navigator.clipboard.writeText(link()); b.textContent = "Link gekopieerd"; } } catch (e) { /* geannuleerd */ }
