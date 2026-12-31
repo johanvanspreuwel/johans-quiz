@@ -129,7 +129,7 @@
       const fout = v.ik && v.ik.keuze !== null && v.ik.keuze !== v.goed ? `<p class="dim">Jij koos: ${esc(v.opties[v.ik.keuze].t)}</p>` : "";
       h += `<div class="twee"><div><div class="kaart"><div class="lied"><div class="hoes" ${/^https:\/\/[\w./-]+$/.test(l.hoes) ? `style="background-image:url('${l.hoes}')"` : ""}></div><div><div class="t">${esc(l.t)}</div><div class="a">${esc(l.a)}</div>${extra ? `<div class="dim" style="font-size:.9rem">${extra}</div>` : ""}</div></div>
         ${ik}${fout}<div class="wie">${v.wie.map(w => `<span class="${w.snel ? "snel" : w.ok ? "ok" : ""}">${w.snel ? "⚡" : w.ok ? "✓" : "✗"} ${esc(w.n)}${w.ok ? " " + komma(w.t) + " s" : ""}</span>`).join("")}</div></div>
-        ${hostKnoppen(`<div class="rijtje"><button class="knop" data-a="door">${v.laatste ? "Naar de eindstand" : "Volgende"}</button><button class="knop stil" style="width:auto" data-a="stop">Stoppen</button></div><br>`)}${rol === "gast" ? '<p class="dim midden">Wachten op de host…</p>' : ""}</div>
+        ${hostKnoppen(`<div class="rijtje"><button class="knop" data-a="door">${v.laatste ? "Naar de eindstand" : "Volgende"}</button><button class="knop stil" style="width:auto" data-a="stop">Stoppen</button></div><br>`)}${rol === "gast" ? '<p class="midden" style="color:#fff;font-weight:700">Wachten op de host…</p>' : ""}</div>
         <div>${stand(20, `Stand na ${v.ronde} van ${v.rondes}`)}</div></div>`;
     } else if (f === "einde") {
       const w = v.stand[0];
